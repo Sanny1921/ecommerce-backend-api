@@ -46,10 +46,20 @@ async function run() {
   const short = await post('/api/auth/register', { name: 'S', email: 's@test.com', password: '123' });
   check('short password returns 400', short.status === 400);
 
-  // register admin
-  const regAdmin = await post('/api/auth/register', { name: 'Admin User', email: 'admin@test.com', password: 'admin123', role: 'admin' });
+  // privilege escalation attempt: role field must be ignored
+  const regAdmin = await post('/api/auth/register', { name: 'Wannabe Admin', email: 'hacker@test.com', password: 'admin123', role: 'admin' });
   const adminBody = await regAdmin.json();
-  check('admin register returns admin role', regAdmin.status === 201 && adminBody.user.role === 'admin');
+  check('register with role=admin still creates CUSTOMER', regAdmin.status === 201 && adminBody.user.role === 'customer');
+  const storedHacker = await (require('./index').User).findOne({ email: 'hacker@test.com' });
+  check('DB confirms escalated account is customer', storedHacker.role === 'customer');
+
+  // controlled admin bootstrap from env
+  process.env.ADMIN_EMAIL = 'admin@test.com';
+  process.env.ADMIN_PASSWORD = 'admin123';
+  await (require('./index').bootstrapAdmin)();
+  const bootLogin = await post('/api/auth/login', { email: 'admin@test.com', password: 'admin123' });
+  const bootBody = await bootLogin.json();
+  check('bootstrapped admin can log in as admin', bootLogin.status === 200 && bootBody.user.role === 'admin');
 
   // password stored hashed (not plaintext)
   const { User } = require('./index');

@@ -79,9 +79,12 @@ function adminOnly(req, res, next) {
 
 // ---------- Auth routes ----------
 
+// Public registration ALWAYS creates a customer. The role field is ignored
+// on purpose: nobody can self-select admin. The single admin account is
+// bootstrapped from ADMIN_EMAIL / ADMIN_PASSWORD env vars at startup.
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, password } = req.body;
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'Name, email and password are required' });
     }
@@ -96,7 +99,7 @@ app.post('/api/auth/register', async (req, res) => {
       name,
       email,
       password: hashed,
-      role: role === 'admin' ? 'admin' : 'customer'
+      role: 'customer'
     });
     const token = jwt.sign({ id: user._id, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
     res.status(201).json({
@@ -130,11 +133,133 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+// ---------- Product routes ----------
+
+// Create product (admin only)
+app.post('/api/products', authRequired, adminOnly, async (req, res) => {
+  try {
+    const { name, description, price, category, stock, imageUrl } = req.body;
+    if (!name || price === undefined || !category) {
+      return res.status(400).json({ error: 'Name, price and category are required' });
+    }
+    if (typeof price !== 'number' || price < 0) {
+      return res.status(400).json({ error: 'Price must be a non-negative number' });
+    }
+    const product = await Product.create({
+      name, description, price, category,
+      stock: stock === undefined ? 0 : stock,
+      imageUrl
+    });
+    res.status(201).json(product);
+  } catch (err) {
+    if (err.name === 'ValidationError') return res.status(400).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to create product' });
+  }
+});
+
+// List products with search + category filter + price range (public to logged-in users)
+app.get('/api/products', authRequired, async (req, res) => {
+  try {
+    const { search, category, minPrice, maxPrice } = req.query;
+    const filter = {};
+    if (search) filter.name = { $regex: String(search), $options: 'i' };
+    if (category) filter.category = { $regex: `^${String(category)}$`, $options: 'i' };
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      filter.price = {};
+      if (minPrice !== undefined) filter.price.$gte = Number(minPrice);
+      if (maxPrice !== undefined) filter.price.$lte = Number(maxPrice);
+      if (Number.isNaN(filter.price.$gte) || Number.isNaN(filter.price.$lte)) {
+        return res.status(400).json({ error: 'minPrice and maxPrice must be numbers' });
+      }
+    }
+    const products = await Product.find(filter).sort({ createdAt: -1 });
+    res.json({ count: products.length, products });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch products' });
+  }
+});
+
+// Product details
+app.get('/api/products/:id', authRequired, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid product ID' });
+    }
+    const product = await Product.findById(req.params.id);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+    res.json(product);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch product' });
+  }
+});
+
+// Update product (admin only)
+app.put('/api/products/:id', authRequired, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid product ID' });
+    }
+    const allowed = ['name', 'description', 'price', 'category', 'stock', 'imageUrl'];
+    const updates = {};
+    for (const key of allowed) {
+      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
+    if (updates.price !== undefined && (typeof updates.price !== 'number' || updates.price < 0)) {
+      return res.status(400).json({ error: 'Price must be a non-negative number' });
+    }
+    if (updates.stock !== undefined && (typeof updates.stock !== 'number' || updates.stock < 0)) {
+      return res.status(400).json({ error: 'Stock must be a non-negative number' });
+    }
+    const product = await Product.findByIdAndUpdate(req.params.id, updates, {
+      new: true, runValidators: true
+    });
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+    res.json(product);
+  } catch (err) {
+    if (err.name === 'ValidationError') return res.status(400).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to update product' });
+  }
+});
+
+// Delete product (admin only)
+app.delete('/api/products/:id', authRequired, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid product ID' });
+    }
+    const product = await Product.findByIdAndDelete(req.params.id);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+    res.json({ message: 'Product deleted', id: product._id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete product' });
+  }
+});
+
 // ---------- Health ----------
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'ecommerce-backend-api' });
 });
+
+// ---------- Admin bootstrap ----------
+
+// Controlled admin creation: exactly one admin, from env, never via the API.
+async function bootstrapAdmin() {
+  const email = (process.env.ADMIN_EMAIL || '').toLowerCase();
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password) return;
+  const existing = await User.findOne({ email });
+  if (existing) {
+    if (existing.role !== 'admin') {
+      existing.role = 'admin';
+      await existing.save();
+    }
+    return;
+  }
+  const hashed = await bcrypt.hash(password, 10);
+  await User.create({ name: 'Store Admin', email, password: hashed, role: 'admin' });
+  console.log(`Admin account bootstrapped for ${email}`);
+}
 
 // ---------- Start ----------
 
@@ -145,6 +270,7 @@ async function start() {
     process.exit(1);
   }
   await mongoose.connect(mongoUri);
+  await bootstrapAdmin();
   app.listen(PORT, () => console.log(`E-Commerce Backend API running on port ${PORT}`));
 }
 
@@ -155,4 +281,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, User, Product, Cart, Order };
+module.exports = { app, User, Product, Cart, Order, bootstrapAdmin };
