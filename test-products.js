@@ -1,11 +1,10 @@
 // Real endpoint test: products CRUD, role enforcement, search and filters
-// over actual HTTP against the app on in-memory MongoDB.
-const { MongoMemoryServer } = require('mongodb-memory-server');
+// over actual HTTP against the app on the isolated Atlas test database.
+const { connectTestDatabase } = require('./test-db');
 const mongoose = require('mongoose');
 
 async function run() {
-  const mongod = await MongoMemoryServer.create();
-  await mongoose.connect(mongod.getUri());
+  const testDb = await connectTestDatabase();
 
   const { app } = require('./index');
   const server = app.listen(0);
@@ -81,9 +80,8 @@ async function run() {
 
   console.log(`\n${passed} passed, ${failed} failed`);
   await server.close();
-  await mongoose.disconnect();
-  await mongod.stop();
+  await testDb.stop();
   process.exit(failed ? 1 : 0);
 }
 
-run().catch(err => { console.error(err); process.exit(1); });
+run().catch(() => { console.error('Integration suite stopped. Check isolated test DB access and configuration.'); process.exit(1); });

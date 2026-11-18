@@ -8,7 +8,16 @@ const app = express();
 app.use(express.json());
 
 const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (typeof JWT_SECRET !== 'string' || JWT_SECRET.length < 32 ||
+    ['dev-secret-change-me', 'change-this-to-a-long-random-string'].includes(JWT_SECRET)) {
+  throw new Error('Set JWT_SECRET to a private random value of at least 32 characters');
+}
+
+const validPrice = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
+const validStock = value => Number.isSafeInteger(value) && value >= 0;
+const validQuantity = value => Number.isSafeInteger(value) && value >= 1;
+const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---------- Models ----------
 
@@ -85,13 +94,13 @@ function adminOnly(req, res, next) {
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    if (!name || !email || !password) {
+    if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim() || typeof password !== 'string') {
       return res.status(400).json({ error: 'Name, email and password are required' });
     }
-    if (String(password).length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (password.length < 6 || Buffer.byteLength(password, 'utf8') > 72) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters and at most 72 bytes' });
     }
-    const existing = await User.findOne({ email: String(email).toLowerCase() });
+    const existing = await User.findOne({ email: email.trim().toLowerCase() });
     if (existing) return res.status(409).json({ error: 'Email already registered' });
 
     const hashed = await bcrypt.hash(password, 10);
@@ -107,6 +116,7 @@ app.post('/api/auth/register', async (req, res) => {
       user: { id: user._id, name: user.name, email: user.email, role: user.role }
     });
   } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ error: 'Email already registered' });
     res.status(500).json({ error: 'Registration failed' });
   }
 });
@@ -114,10 +124,10 @@ app.post('/api/auth/register', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    if (!email || !password) {
+    if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password || Buffer.byteLength(password, 'utf8') > 72) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
-    const user = await User.findOne({ email: String(email).toLowerCase() });
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
     if (!user) return res.status(401).json({ error: 'Invalid email or password' });
 
     const match = await bcrypt.compare(password, user.password);
@@ -142,8 +152,11 @@ app.post('/api/products', authRequired, adminOnly, async (req, res) => {
     if (!name || price === undefined || !category) {
       return res.status(400).json({ error: 'Name, price and category are required' });
     }
-    if (typeof price !== 'number' || price < 0) {
+    if (!validPrice(price)) {
       return res.status(400).json({ error: 'Price must be a non-negative number' });
+    }
+    if (stock !== undefined && !validStock(stock)) {
+      return res.status(400).json({ error: 'Stock must be a non-negative safe integer' });
     }
     const product = await Product.create({
       name, description, price, category,
@@ -161,15 +174,27 @@ app.post('/api/products', authRequired, adminOnly, async (req, res) => {
 app.get('/api/products', authRequired, async (req, res) => {
   try {
     const { search, category, minPrice, maxPrice } = req.query;
+    for (const value of [search, category, minPrice, maxPrice]) {
+      if (value !== undefined && typeof value !== 'string') return res.status(400).json({ error: 'Filters must be single text values' });
+    }
+    if ((search && search.length > 200) || (category && category.length > 100)) {
+      return res.status(400).json({ error: 'Search or category is too long' });
+    }
     const filter = {};
-    if (search) filter.name = { $regex: String(search), $options: 'i' };
-    if (category) filter.category = { $regex: `^${String(category)}$`, $options: 'i' };
+    if (search) filter.name = { $regex: escapeRegex(search), $options: 'i' };
+    if (category) filter.category = { $regex: `^${escapeRegex(category)}$`, $options: 'i' };
     if (minPrice !== undefined || maxPrice !== undefined) {
       filter.price = {};
+      const decimal = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+      for (const value of [minPrice, maxPrice]) {
+        if (value !== undefined && (!decimal.test(value) || !validPrice(Number(value)))) {
+          return res.status(400).json({ error: 'Price bounds must be finite non-negative decimal numbers' });
+        }
+      }
       if (minPrice !== undefined) filter.price.$gte = Number(minPrice);
       if (maxPrice !== undefined) filter.price.$lte = Number(maxPrice);
-      if (Number.isNaN(filter.price.$gte) || Number.isNaN(filter.price.$lte)) {
-        return res.status(400).json({ error: 'minPrice and maxPrice must be numbers' });
+      if (minPrice !== undefined && maxPrice !== undefined && Number(minPrice) > Number(maxPrice)) {
+        return res.status(400).json({ error: 'minPrice cannot exceed maxPrice' });
       }
     }
     const products = await Product.find(filter).sort({ createdAt: -1 });
@@ -204,10 +229,10 @@ app.put('/api/products/:id', authRequired, adminOnly, async (req, res) => {
     for (const key of allowed) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];
     }
-    if (updates.price !== undefined && (typeof updates.price !== 'number' || updates.price < 0)) {
+    if (updates.price !== undefined && !validPrice(updates.price)) {
       return res.status(400).json({ error: 'Price must be a non-negative number' });
     }
-    if (updates.stock !== undefined && (typeof updates.stock !== 'number' || updates.stock < 0)) {
+    if (updates.stock !== undefined && !validStock(updates.stock)) {
       return res.status(400).json({ error: 'Stock must be a non-negative number' });
     }
     const product = await Product.findByIdAndUpdate(req.params.id, updates, {
@@ -235,6 +260,95 @@ app.delete('/api/products/:id', authRequired, adminOnly, async (req, res) => {
   }
 });
 
+// ---------- Cart routes ----------
+
+// Add product to cart (or bump quantity if already there)
+app.post('/api/cart', authRequired, async (req, res) => {
+  try {
+    const { productId, quantity } = req.body;
+    if (!productId || !mongoose.isValidObjectId(productId)) {
+      return res.status(400).json({ error: 'A valid productId is required' });
+    }
+    const qty = quantity === undefined ? 1 : quantity;
+    if (!validQuantity(qty)) {
+      return res.status(400).json({ error: 'Quantity must be a positive integer' });
+    }
+    const product = await Product.findById(productId);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+
+    let cart = await Cart.findOne({ user: req.user.id });
+    if (!cart) cart = new Cart({ user: req.user.id, items: [] });
+    const item = cart.items.find((i) => i.product.toString() === productId);
+    if (item) {
+      if (!validQuantity(item.quantity + qty)) return res.status(400).json({ error: 'Quantity is too large' });
+      item.quantity += qty;
+    }
+    else cart.items.push({ product: productId, quantity: qty });
+    await cart.save();
+    res.status(201).json({ message: 'Added to cart', itemCount: cart.items.length });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to add to cart' });
+  }
+});
+
+// View cart with server-side total
+app.get('/api/cart', authRequired, async (req, res) => {
+  try {
+    const cart = await Cart.findOne({ user: req.user.id }).populate('items.product');
+    if (!cart) return res.json({ items: [], total: 0 });
+    const items = cart.items
+      .filter((i) => i.product) // drop rows whose product was deleted
+      .map((i) => ({
+        itemId: i._id,
+        product: i.product._id,
+        name: i.product.name,
+        price: i.product.price,
+        quantity: i.quantity,
+        lineTotal: i.product.price * i.quantity
+      }));
+    const total = items.reduce((sum, i) => sum + i.lineTotal, 0);
+    res.json({ items, total });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch cart' });
+  }
+});
+
+// Change quantity of a cart item
+app.patch('/api/cart/:itemId', authRequired, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.itemId)) return res.status(400).json({ error: 'Invalid cart item ID' });
+    const qty = req.body.quantity;
+    if (!validQuantity(qty)) {
+      return res.status(400).json({ error: 'Quantity must be a positive integer' });
+    }
+    const cart = await Cart.findOne({ user: req.user.id });
+    if (!cart) return res.status(404).json({ error: 'Cart not found' });
+    const item = cart.items.id(req.params.itemId);
+    if (!item) return res.status(404).json({ error: 'Cart item not found' });
+    item.quantity = qty;
+    await cart.save();
+    res.json({ message: 'Quantity updated', itemId: item._id, quantity: item.quantity });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update cart item' });
+  }
+});
+
+// Remove an item from the cart
+app.delete('/api/cart/:itemId', authRequired, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.itemId)) return res.status(400).json({ error: 'Invalid cart item ID' });
+    const cart = await Cart.findOne({ user: req.user.id });
+    if (!cart) return res.status(404).json({ error: 'Cart not found' });
+    const item = cart.items.id(req.params.itemId);
+    if (!item) return res.status(404).json({ error: 'Cart item not found' });
+    item.deleteOne();
+    await cart.save();
+    res.json({ message: 'Item removed from cart' });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to remove cart item' });
+  }
+});
+
 // ---------- Health ----------
 
 app.get('/health', (req, res) => {
@@ -245,20 +359,25 @@ app.get('/health', (req, res) => {
 
 // Controlled admin creation: exactly one admin, from env, never via the API.
 async function bootstrapAdmin() {
-  const email = (process.env.ADMIN_EMAIL || '').toLowerCase();
+  const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD;
-  if (!email || !password) return;
+  if (!email && !password) return;
+  if (!email || typeof password !== 'string' || password.length < 6 || Buffer.byteLength(password, 'utf8') > 72) {
+    throw new Error('Admin bootstrap needs both email and a password of 6 characters to 72 bytes');
+  }
   const existing = await User.findOne({ email });
   if (existing) {
     if (existing.role !== 'admin') {
-      existing.role = 'admin';
-      await existing.save();
+      throw new Error('Admin email is already registered to a customer; use a separate unregistered admin email');
+    }
+    if (!await bcrypt.compare(password, existing.password)) {
+      throw new Error('Configured admin password does not match the existing admin account');
     }
     return;
   }
   const hashed = await bcrypt.hash(password, 10);
   await User.create({ name: 'Store Admin', email, password: hashed, role: 'admin' });
-  console.log(`Admin account bootstrapped for ${email}`);
+  console.log('Admin account bootstrapped');
 }
 
 // ---------- Start ----------

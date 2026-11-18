@@ -1,12 +1,10 @@
-// Real endpoint test: boots an in-memory MongoDB, starts the app, and
+// Real endpoint test: boots an the isolated Atlas test database, starts the app, and
 // exercises the auth + health routes over actual HTTP.
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { connectTestDatabase } = require('./test-db');
 const mongoose = require('mongoose');
 
 async function run() {
-  const mongod = await MongoMemoryServer.create();
-  const uri = mongod.getUri();
-  await mongoose.connect(uri);
+  const testDb = await connectTestDatabase();
 
   const { app } = require('./index');
   const server = app.listen(0);
@@ -53,6 +51,18 @@ async function run() {
   const storedHacker = await (require('./index').User).findOne({ email: 'hacker@test.com' });
   check('DB confirms escalated account is customer', storedHacker.role === 'customer');
 
+  // An existing customer's credentials must never become an admin credential.
+  process.env.ADMIN_EMAIL = 'customer@test.com';
+  process.env.ADMIN_PASSWORD = 'different-admin-fixture';
+  let collisionRejected = false;
+  try { await (require('./index').bootstrapAdmin)(); } catch { collisionRejected = true; }
+  check('bootstrap rejects an existing customer at admin email', collisionRejected);
+  const afterCollision = await (require('./index').User).findOne({ email: 'customer@test.com' });
+  check('customer role unchanged after bootstrap collision', afterCollision.role === 'customer');
+  const collisionLogin = await post('/api/auth/login', { email: 'customer@test.com', password: 'secret123' });
+  const collisionBody = await collisionLogin.json();
+  check('original customer password still logs in only as customer', collisionLogin.status === 200 && collisionBody.user.role === 'customer');
+
   // controlled admin bootstrap from env
   process.env.ADMIN_EMAIL = 'admin@test.com';
   process.env.ADMIN_PASSWORD = 'admin123';
@@ -81,9 +91,8 @@ async function run() {
 
   console.log(`\n${passed} passed, ${failed} failed`);
   await server.close();
-  await mongoose.disconnect();
-  await mongod.stop();
+  await testDb.stop();
   process.exit(failed ? 1 : 0);
 }
 
-run().catch(err => { console.error(err); process.exit(1); });
+run().catch(() => { console.error('Integration suite stopped. Check isolated test DB access and configuration.'); process.exit(1); });
