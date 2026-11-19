@@ -4,9 +4,7 @@ CSP201 Assignment 2. Backend only: Express, Mongoose, bcrypt and JWT.
 
 ## Current state
 
-Implemented and integration-tested: secure customer registration/login, controlled admin bootstrap, product CRUD/search/category/price filtering, and per-user cart add/view/update/remove with server-computed totals.
-
-Orders are not implemented yet. This is a work-in-progress repository, not a finished submission.
+Implements the full assignment scope, integration-tested: secure customer registration/login, controlled admin bootstrap, product CRUD/search/category/price filtering, per-user cart add/view/update/remove with server-computed totals, and order management: checkout from the cart with stock verification and atomic inventory reduction (failed multi-item checkouts roll back), server-computed totals with item snapshots, per-customer order history and admin-managed status (`Pending`, `Processing`, `Shipped`, `Delivered`, `Cancelled`).
 
 ## Setup
 
@@ -35,6 +33,11 @@ Never commit `.env`, credentials or tokens.
 | GET | `/api/cart` | Items and server-side total | Authenticated |
 | PATCH | `/api/cart/:itemId` | Change `{quantity}` | Authenticated, own cart |
 | DELETE | `/api/cart/:itemId` | Remove cart item | Authenticated, own cart |
+| POST | `/api/orders` | Place order from own cart | Authenticated |
+| GET | `/api/orders/my-orders` | Own orders | Authenticated |
+| GET | `/api/orders` | Own orders; all orders for admin | Authenticated |
+| GET | `/api/orders/:id` | Order detail | Owner or admin |
+| PATCH | `/api/orders/:id/status` | Set `{status}` | Admin |
 
 Pass JWTs as `Authorization: Bearer <token>`. Product query parameters: `search`, `category`, `minPrice`, `maxPrice`. Search/category are literal case-insensitive text, not user-supplied regular expressions. Price bounds must be finite non-negative decimals. Stock and quantity must be safe integers; quantities must be positive.
 
@@ -42,6 +45,6 @@ Pass JWTs as `Authorization: Bearer <token>`. Product query parameters: `search`
 
 `npm run test:unit` runs database-free regression tests with explicit model stubs. This is separate from database integration testing.
 
-`npm test` runs those regressions, then auth/products/cart HTTP integration suites. Set `TEST_MONGO_URI` to the authorized isolated Atlas test database. The safety guard currently accepts only `cluster0.huy3laf.mongodb.net/ecommerce_a2_test`; it refuses other hosts/databases and has no binary-download fallback. Tests delete the `users`, `products`, `carts` and `orders` collections' contents in this test database before and after each suite. Never point them at a database with valued data. Run suites sequentially, not concurrently.
+`npm test` runs those regressions, then auth/products/cart/orders HTTP integration suites. Set `TEST_MONGO_URI` to the authorized isolated Atlas test database. The safety guard currently accepts only `cluster0.huy3laf.mongodb.net/ecommerce_a2_test`; it refuses other hosts/databases and has no binary-download fallback. Tests delete the `users`, `products`, `carts` and `orders` collections' contents in this test database before and after each suite. Never point them at a database with valued data. Run suites sequentially, not concurrently.
 
-Verified on November 18, 2026: unit 7/7 groups; auth 16/16, products 15/15, cart 17/17 HTTP assertions, using the isolated test database. Order tests remain pending.
+Verified on November 19, 2026: unit 7/7 groups; auth 16/16, products 15/15, cart 17/17 and orders 38/38 HTTP assertions, using the isolated test database. Checkout verifies stock per line, reduces inventory with conditional updates, rolls back earlier lines when a later line fails, computes totals from database prices and clears the cart only after a successful order.

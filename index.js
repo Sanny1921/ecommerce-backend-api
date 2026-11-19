@@ -349,6 +349,116 @@ app.delete('/api/cart/:itemId', authRequired, async (req, res) => {
   }
 });
 
+// ---------- Order routes ----------
+
+const ORDER_STATUSES = ['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
+
+// Place an order from the caller's own cart. Prices and totals always come
+// from the database, never from the request body. Stock is decremented with
+// conditional updates so two checkouts cannot oversell the same product; if
+// any line fails, earlier decrements for this checkout are restored.
+app.post('/api/orders', authRequired, async (req, res) => {
+  try {
+    const cart = await Cart.findOne({ user: req.user.id }).populate('items.product');
+    if (!cart || cart.items.length === 0) {
+      return res.status(400).json({ error: 'Cart is empty' });
+    }
+    if (cart.items.some((i) => !i.product)) {
+      return res.status(400).json({ error: 'A product in your cart is no longer available' });
+    }
+    for (const item of cart.items) {
+      if (item.product.stock < item.quantity) {
+        return res.status(409).json({ error: `Insufficient stock for ${item.product.name}` });
+      }
+    }
+    const decremented = [];
+    for (const item of cart.items) {
+      const result = await Product.updateOne(
+        { _id: item.product._id, stock: { $gte: item.quantity } },
+        { $inc: { stock: -item.quantity } }
+      );
+      if (result.modifiedCount !== 1) {
+        for (const done of decremented) {
+          await Product.updateOne({ _id: done.id }, { $inc: { stock: done.quantity } });
+        }
+        return res.status(409).json({ error: `Insufficient stock for ${item.product.name}` });
+      }
+      decremented.push({ id: item.product._id, quantity: item.quantity });
+    }
+    const items = cart.items.map((i) => ({
+      product: i.product._id,
+      name: i.product.name,
+      price: i.product.price,
+      quantity: i.quantity
+    }));
+    const totalAmount = Math.round(items.reduce((sum, i) => sum + i.price * i.quantity, 0) * 100) / 100;
+    const order = await Order.create({ customer: req.user.id, items, totalAmount });
+    cart.items = [];
+    await cart.save();
+    res.status(201).json(order);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to place order' });
+  }
+});
+
+// List orders: customers see only their own, admins see all.
+app.get('/api/orders', authRequired, async (req, res) => {
+  try {
+    const filter = req.user.role === 'admin' ? {} : { customer: req.user.id };
+    const orders = await Order.find(filter).sort({ createdAt: -1 });
+    res.json({ count: orders.length, orders });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch orders' });
+  }
+});
+
+// The caller's own orders (spec route; registered before /:id).
+app.get('/api/orders/my-orders', authRequired, async (req, res) => {
+  try {
+    const orders = await Order.find({ customer: req.user.id }).sort({ createdAt: -1 });
+    res.json({ count: orders.length, orders });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch orders' });
+  }
+});
+
+// Order detail: owner or admin only.
+app.get('/api/orders/:id', authRequired, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid order ID' });
+    }
+    const order = await Order.findById(req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    if (req.user.role !== 'admin' && order.customer.toString() !== req.user.id) {
+      return res.status(403).json({ error: 'You can only view your own orders' });
+    }
+    res.json(order);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch order' });
+  }
+});
+
+// Change order status (admin only), one of the fixed workflow values.
+app.patch('/api/orders/:id/status', authRequired, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid order ID' });
+    }
+    const { status } = req.body;
+    if (typeof status !== 'string' || !ORDER_STATUSES.includes(status)) {
+      return res.status(400).json({ error: `Status must be one of: ${ORDER_STATUSES.join(', ')}` });
+    }
+    const order = await Order.findById(req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    order.status = status;
+    await order.save();
+    res.json(order);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update order status' });
+  }
+});
+
 // ---------- Health ----------
 
 app.get('/health', (req, res) => {
