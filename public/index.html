@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E-Commerce Store</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>E-Commerce Store</h1>
+  <div id="userbar" class="hidden">
+    <span id="whoami"></span>
+    <button id="logout-btn" type="button">Log out</button>
+  </div>
+</header>
+
+<section id="auth-view">
+  <div class="card">
+    <h2>Log in</h2>
+    <form id="login-form">
+      <input type="email" id="login-email" placeholder="Email" required>
+      <input type="password" id="login-password" placeholder="Password" required>
+      <button type="submit">Log in</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Register</h2>
+    <form id="register-form">
+      <input id="reg-name" placeholder="Name" required>
+      <input type="email" id="reg-email" placeholder="Email" required>
+      <input type="password" id="reg-password" placeholder="Password (min 6 characters)" minlength="6" required>
+      <button type="submit">Register</button>
+    </form>
+    <p class="hint">New accounts are customers. The store admin is created separately by the operator.</p>
+  </div>
+</section>
+
+<main id="app-view" class="hidden">
+  <nav>
+    <button type="button" class="tab active" data-tab="shop">Shop</button>
+    <button type="button" class="tab" data-tab="cart">Cart</button>
+    <button type="button" class="tab" data-tab="orders">My Orders</button>
+    <button type="button" class="tab hidden" data-tab="admin" id="admin-tab-btn">Admin</button>
+  </nav>
+
+  <section id="tab-shop" class="tabpanel">
+    <form id="filter-form">
+      <input id="f-search" placeholder="Search products">
+      <input id="f-category" placeholder="Category">
+      <input id="f-min" placeholder="Min price" inputmode="decimal">
+      <input id="f-max" placeholder="Max price" inputmode="decimal">
+      <button type="submit">Apply</button>
+      <button type="button" id="filter-clear">Clear</button>
+    </form>
+    <div id="product-list"></div>
+  </section>
+
+  <section id="tab-cart" class="tabpanel hidden">
+    <div id="cart-list"></div>
+    <div id="cart-summary"></div>
+  </section>
+
+  <section id="tab-orders" class="tabpanel hidden">
+    <div id="order-list"></div>
+  </section>
+
+  <section id="tab-admin" class="tabpanel hidden">
+    <div class="card">
+      <h2 id="product-form-title">Add product</h2>
+      <form id="product-form">
+        <input id="p-name" placeholder="Name" required>
+        <input id="p-category" placeholder="Category" required>
+        <input id="p-price" placeholder="Price" inputmode="decimal" required>
+        <input id="p-stock" placeholder="Stock (whole number)" inputmode="numeric">
+        <input id="p-image" placeholder="Image URL (optional)">
+        <textarea id="p-desc" placeholder="Description (optional)"></textarea>
+        <button type="submit">Save product</button>
+        <button type="button" id="p-cancel" class="hidden">Cancel edit</button>
+      </form>
+    </div>
+    <h2>Products</h2>
+    <div id="admin-products"></div>
+    <h2>All orders</h2>
+    <div id="admin-orders"></div>
+  </section>
+</main>
+
+<div id="toast" class="hidden" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

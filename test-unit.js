@@ -47,6 +47,17 @@ test('bootstrap validates existing admin credentials without overwriting them', 
   } finally {User.findOne = original; delete process.env.ADMIN_EMAIL; delete process.env.ADMIN_PASSWORD;}
 });
 
+test('frontend static assets are served without a database', async () => {
+  const home = await fetch(base + '/');
+  assert.equal(home.status, 200);
+  assert.match(home.headers.get('content-type'), /text\/html/);
+  assert.match(await home.text(), /E-Commerce Store/);
+  for (const asset of ['/app.js', '/styles.css']) {
+    const res = await fetch(base + asset);
+    assert.equal(res.status, 200, asset);
+  }
+});
+
 test('product and cart numeric bodies reject coercion, fractions and overflow before DB access', async () => {
   for (const stock of ['2', 1.5, -1, 1e30, true]) {
     assert.equal((await request('POST','/api/products',{name:'Sample',category:'Test',price:10,stock})).status,400);

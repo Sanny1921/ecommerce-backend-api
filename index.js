@@ -6,6 +6,9 @@ const jwt = require('jsonwebtoken');
 
 const app = express();
 app.use(express.json());
+// Static storefront (login/register, shop, cart, orders, admin) served by
+// the same server as the JSON API.
+app.use(express.static(require('path').join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET;

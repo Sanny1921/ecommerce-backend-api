@@ -6,6 +6,8 @@ CSP201 Assignment 2. Backend only: Express, Mongoose, bcrypt and JWT.
 
 Implements the full assignment scope, integration-tested: secure customer registration/login, controlled admin bootstrap, product CRUD/search/category/price filtering, per-user cart add/view/update/remove with server-computed totals, and order management: checkout from the cart with stock verification and atomic inventory reduction (failed multi-item checkouts roll back), server-computed totals with item snapshots, per-customer order history and admin-managed status (`Pending`, `Processing`, `Shipped`, `Delivered`, `Cancelled`).
 
+A browser storefront is included: `public/` is served by the same Express app and covers login/register, product browsing with search and filters, cart management, checkout, order history, and an admin panel for product CRUD and order status. It is plain HTML/CSS/JavaScript with no build step and no extra dependencies.
+
 ## Setup
 
 Requires Node.js 22+ and a MongoDB database.
@@ -14,7 +16,7 @@ Requires Node.js 22+ and a MongoDB database.
 2. Copy `.env.example` to `.env` and configure `MONGO_URI`.
 3. Set `JWT_SECRET` to a private random value of at least 32 characters. No default secret is accepted.
 4. Optional admin: configure both `ADMIN_EMAIL` and `ADMIN_PASSWORD` before the first start. Use an unregistered email. An existing customer is never promoted by bootstrap. An existing admin must match the configured password; startup does not silently reset it.
-5. Run `npm start`. `GET /health` checks the HTTP service.
+5. Run `npm start`. `GET /health` checks the HTTP service. Open `http://localhost:5000/` for the storefront; the JSON API lives under `/api/...`.
 
 Never commit `.env`, credentials or tokens.
 
@@ -47,4 +49,4 @@ Pass JWTs as `Authorization: Bearer <token>`. Product query parameters: `search`
 
 `npm test` runs those regressions, then auth/products/cart/orders HTTP integration suites. Set `TEST_MONGO_URI` to the authorized isolated Atlas test database. The safety guard currently accepts only `cluster0.huy3laf.mongodb.net/ecommerce_a2_test`; it refuses other hosts/databases and has no binary-download fallback. Tests delete the `users`, `products`, `carts` and `orders` collections' contents in this test database before and after each suite. Never point them at a database with valued data. Run suites sequentially, not concurrently.
 
-Verified on November 19, 2026: unit 7/7 groups; auth 16/16, products 15/15, cart 17/17 and orders 38/38 HTTP assertions, using the isolated test database. Checkout verifies stock per line, reduces inventory with conditional updates, rolls back earlier lines when a later line fails, computes totals from database prices and clears the cart only after a successful order.
+Verified on November 19, 2026: unit 8/8 groups; auth 16/16, products 15/15, cart 17/17 and orders 38/38 HTTP assertions, using the isolated test database. Checkout verifies stock per line, reduces inventory with conditional updates, rolls back earlier lines when a later line fails, computes totals from database prices and clears the cart only after a successful order.

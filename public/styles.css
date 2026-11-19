@@ -1,0 +1,113 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #f4f5f7;
+  color: #1c1e21;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: #1f3a5f;
+  color: #fff;
+}
+
+header h1 { font-size: 20px; margin: 0; }
+
+.hidden { display: none !important; }
+
+#auth-view {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 40px;
+}
+
+#auth-view .card { width: 300px; }
+
+main { padding: 16px 20px; max-width: 1000px; margin: 0 auto; }
+
+nav { display: flex; gap: 8px; margin-bottom: 16px; }
+
+.tab {
+  border: 1px solid #c5ccd6;
+  background: #fff;
+  color: #1c1e21;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tab:hover { background: #eef1f5; }
+
+.tab.active { background: #1f3a5f; color: #fff; border-color: #1f3a5f; }
+
+.card {
+  background: #fff;
+  border: 1px solid #dfe3e8;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.card h2, .card h3 { margin-top: 0; }
+
+.product img { max-width: 120px; border-radius: 4px; }
+
+.desc { color: #5a5f66; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+form { display: flex; flex-direction: column; gap: 10px; }
+
+#filter-form { flex-direction: row; flex-wrap: wrap; margin-bottom: 16px; }
+
+input, textarea, select {
+  padding: 8px;
+  border: 1px solid #c5ccd6;
+  border-radius: 6px;
+  font: inherit;
+}
+
+input[type="number"] { width: 80px; }
+
+button {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 6px;
+  background: #1f3a5f;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+}
+
+button:hover { background: #2a4f7f; }
+
+.hint { color: #6b7078; font-size: 13px; }
+
+.error-text { color: #b3261e; }
+
+#toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  border-radius: 6px;
+  color: #fff;
+  background: #b3261e;
+}
+
+#toast.ok { background: #1e7d32; }
+
+ul { margin: 8px 0; padding-left: 20px; }
