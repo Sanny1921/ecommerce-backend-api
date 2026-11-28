@@ -58,6 +58,18 @@ async function run() {
   list = await (await call('GET', '/api/products?minPrice=500&maxPrice=1000', undefined, cust.token)).json();
   check('price range 500-1000 finds 1', list.count === 1 && list.products[0].price === 799);
 
+  // sort
+  list = await (await call('GET', '/api/products?sort=price-asc', undefined, cust.token)).json();
+  check('sort price-asc orders cheapest first', list.products.map(p => p.price).join(',') === '499,799,2499');
+  list = await (await call('GET', '/api/products?sort=price-desc', undefined, cust.token)).json();
+  check('sort price-desc orders priciest first', list.products[0].price === 2499 && list.products[2].price === 499);
+  list = await (await call('GET', '/api/products?sort=name-asc', undefined, cust.token)).json();
+  check('sort name-asc orders alphabetically', list.products[0].name === 'Cotton T-Shirt' && list.products[2].name === 'Wireless Mouse');
+  list = await (await call('GET', '/api/products?category=electronics&sort=price-asc', undefined, cust.token)).json();
+  check('sort combines with category filter', list.count === 2 && list.products[0].price === 799 && list.products[1].price === 2499);
+  r = await call('GET', '/api/products?sort=newest-first', undefined, cust.token);
+  check('invalid sort value returns 400', r.status === 400);
+
   // detail
   r = await call('GET', `/api/products/${p1._id}`, undefined, cust.token);
   check('product detail returns the product', r.status === 200);

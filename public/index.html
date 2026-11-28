@@ -47,12 +47,25 @@
 
   <section id="tab-shop" class="tabpanel">
     <form id="filter-form">
-      <input id="f-search" placeholder="Search products">
-      <input id="f-category" placeholder="Category">
-      <input id="f-min" placeholder="Min price" inputmode="decimal">
-      <input id="f-max" placeholder="Max price" inputmode="decimal">
-      <button type="submit">Apply</button>
-      <button type="button" id="filter-clear">Clear</button>
+      <div class="row">
+        <input id="f-search" placeholder="Search products">
+        <button type="button" id="filter-toggle" aria-expanded="false" aria-controls="filter-panel">Filters</button>
+        <select id="f-sort" aria-label="Sort products">
+          <option value="">Sort: Newest</option>
+          <option value="price-asc">Price: Low to High</option>
+          <option value="price-desc">Price: High to Low</option>
+          <option value="name-asc">Name: A to Z</option>
+        </select>
+      </div>
+      <div id="filter-panel" class="row hidden">
+        <select id="f-category" aria-label="Category">
+          <option value="">All categories</option>
+        </select>
+        <input id="f-min" placeholder="Min price" inputmode="decimal">
+        <input id="f-max" placeholder="Max price" inputmode="decimal">
+        <button type="submit">Apply</button>
+        <button type="button" id="filter-clear">Clear</button>
+      </div>
     </form>
     <div id="product-list"></div>
   </section>

@@ -122,18 +122,41 @@ for (const button of document.querySelectorAll('.tab')) {
 
 // ---------- Shop ----------
 
+const knownCategories = new Set();
+
+function refreshCategoryOptions() {
+  const select = $('f-category');
+  const selected = select.value;
+  select.textContent = '';
+  const all = el('option', 'All categories');
+  all.value = '';
+  select.append(all);
+  for (const category of [...knownCategories].sort((a, b) => a.localeCompare(b))) {
+    const option = el('option', category);
+    option.value = category;
+    select.append(option);
+  }
+  select.value = knownCategories.has(selected) ? selected : '';
+}
+
 async function loadProducts() {
   const params = new URLSearchParams();
   const search = $('f-search').value.trim();
   const category = $('f-category').value.trim();
   const min = $('f-min').value.trim();
   const max = $('f-max').value.trim();
+  const sort = $('f-sort').value;
   if (search) params.set('search', search);
   if (category) params.set('category', category);
   if (min) params.set('minPrice', min);
   if (max) params.set('maxPrice', max);
+  if (sort) params.set('sort', sort);
   try {
     const data = await api('GET', `/api/products${params.size ? `?${params}` : ''}`);
+    for (const product of data.products) {
+      if (product.category) knownCategories.add(product.category);
+    }
+    refreshCategoryOptions();
     const list = $('product-list');
     list.textContent = '';
     if (data.products.length === 0) {
@@ -179,8 +202,17 @@ async function loadProducts() {
 }
 
 $('filter-form').addEventListener('submit', (event) => { event.preventDefault(); loadProducts(); });
+$('filter-toggle').addEventListener('click', () => {
+  const panel = $('filter-panel');
+  const opening = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden');
+  $('filter-toggle').setAttribute('aria-expanded', String(opening));
+});
+$('f-sort').addEventListener('change', () => loadProducts());
 $('filter-clear').addEventListener('click', () => {
-  for (const id of ['f-search', 'f-category', 'f-min', 'f-max']) $(id).value = '';
+  for (const id of ['f-search', 'f-min', 'f-max']) $(id).value = '';
+  $('f-category').value = '';
+  $('f-sort').value = '';
   loadProducts();
 });
 

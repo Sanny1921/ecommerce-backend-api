@@ -176,8 +176,8 @@ app.post('/api/products', authRequired, adminOnly, async (req, res) => {
 // List products with search + category filter + price range (public to logged-in users)
 app.get('/api/products', authRequired, async (req, res) => {
   try {
-    const { search, category, minPrice, maxPrice } = req.query;
-    for (const value of [search, category, minPrice, maxPrice]) {
+    const { search, category, minPrice, maxPrice, sort } = req.query;
+    for (const value of [search, category, minPrice, maxPrice, sort]) {
       if (value !== undefined && typeof value !== 'string') return res.status(400).json({ error: 'Filters must be single text values' });
     }
     if ((search && search.length > 200) || (category && category.length > 100)) {
@@ -200,7 +200,17 @@ app.get('/api/products', authRequired, async (req, res) => {
         return res.status(400).json({ error: 'minPrice cannot exceed maxPrice' });
       }
     }
-    const products = await Product.find(filter).sort({ createdAt: -1 });
+    const sortOrders = {
+      'price-asc': { price: 1, createdAt: -1 },
+      'price-desc': { price: -1, createdAt: -1 },
+      'name-asc': { name: 1, createdAt: -1 },
+    };
+    let orderBy = { createdAt: -1 };
+    if (sort !== undefined && sort !== '') {
+      if (!(sort in sortOrders)) return res.status(400).json({ error: 'Sort must be one of price-asc, price-desc, name-asc' });
+      orderBy = sortOrders[sort];
+    }
+    const products = await Product.find(filter).sort(orderBy);
     res.json({ count: products.length, products });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch products' });
