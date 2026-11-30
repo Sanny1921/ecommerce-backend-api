@@ -41,7 +41,7 @@ Never commit `.env`, credentials or tokens.
 | GET | `/api/orders/:id` | Order detail | Owner or admin |
 | PATCH | `/api/orders/:id/status` | Set `{status}` | Admin |
 
-Pass JWTs as `Authorization: Bearer <token>`. Product query parameters: `search`, `category`, `minPrice`, `maxPrice`. Search/category are literal case-insensitive text, not user-supplied regular expressions. Price bounds must be finite non-negative decimals. Stock and quantity must be safe integers; quantities must be positive.
+Pass JWTs as `Authorization: Bearer <token>`. Product query parameters: `search`, `category`, `minPrice`, `maxPrice`, `sort`. `sort` accepts `price-asc`, `price-desc` or `name-asc`; any other value returns 400, and the default is newest first. Search/category are literal case-insensitive text, not user-supplied regular expressions. Price bounds must be finite non-negative decimals. Stock and quantity must be safe integers; quantities must be positive.
 
 ## Tests
 
