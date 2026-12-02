@@ -207,7 +207,7 @@ app.get('/api/products', authRequired, async (req, res) => {
     };
     let orderBy = { createdAt: -1 };
     if (sort !== undefined && sort !== '') {
-      if (!(sort in sortOrders)) return res.status(400).json({ error: 'Sort must be one of price-asc, price-desc, name-asc' });
+      if (!Object.hasOwn(sortOrders, sort)) return res.status(400).json({ error: 'Sort must be one of price-asc, price-desc, name-asc' });
       orderBy = sortOrders[sort];
     }
     const products = await Product.find(filter).sort(orderBy);

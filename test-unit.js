@@ -92,3 +92,21 @@ test('invalid cart item IDs fail before DB access', async () => {
   assert.equal((await request('DELETE','/api/cart/not-an-id',undefined,'customer')).status,400);
   assert.equal((await request('PATCH','/api/cart/not-an-id',{quantity:1},'customer')).status,400);
 });
+
+test('product sort accepts only known orders and passes the matching sort to the query', async () => {
+  const original = Product.find; let order;
+  Product.find = () => ({sort:async value => {order=value;return [];}});
+  try {
+    assert.equal((await request('GET','/api/products?sort=price-asc')).status,200);
+    assert.deepEqual(order,{price:1,createdAt:-1});
+    assert.equal((await request('GET','/api/products?sort=price-desc')).status,200);
+    assert.deepEqual(order,{price:-1,createdAt:-1});
+    assert.equal((await request('GET','/api/products?sort=name-asc')).status,200);
+    assert.deepEqual(order,{name:1,createdAt:-1});
+    assert.equal((await request('GET','/api/products')).status,200);
+    assert.deepEqual(order,{createdAt:-1});
+    for (const bad of ['sort=bogus','sort=constructor','sort=price-asc&sort=name-asc']) {
+      assert.equal((await request('GET','/api/products?'+bad)).status,400);
+    }
+  } finally {Product.find=original;}
+});
