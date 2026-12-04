@@ -110,3 +110,13 @@ test('product sort accepts only known orders and passes the matching sort to the
     }
   } finally {Product.find=original;}
 });
+
+test('order status updates are admin-only and reject bad IDs and statuses before DB access', async () => {
+  const id = '000000000000000000000003';
+  assert.equal((await request('PATCH','/api/orders/'+id+'/status',{status:'Shipped'},'customer')).status,403);
+  assert.equal((await request('PATCH','/api/orders/not-an-id/status',{status:'Shipped'})).status,400);
+  for (const status of ['Shipping', '', 'pending', 5, null, ['Shipped'], {}]) {
+    assert.equal((await request('PATCH','/api/orders/'+id+'/status',{status})).status,400);
+  }
+  assert.equal((await request('PATCH','/api/orders/'+id+'/status',{})).status,400);
+});
